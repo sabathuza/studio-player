@@ -55,7 +55,7 @@
 </head>
 <body>
 <header>
-  <h1>🎵 Studio Player <span class="badge">v8</span></h1>
+  <h1>🎵 Studio Player <span class="badge">v9</span></h1>
   <label for="fileInput" class="upload-label">+ Tambah File</label>
   <input type="file" id="fileInput" multiple />
 </header>
@@ -84,12 +84,6 @@
   <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
     <button type="button" id="audioOnlyBtn" style="display:none;font-size:.78rem">🎧 Mode Audio Saja</button>
     <select id="speedSelect"><option value="0.75">0.75x</option><option value="1" selected>1.0x Normal</option><option value="1.25">1.25x</option><option value="1.5">1.5x</option></select>
-  </div>
-  <div class="card">
-    <div class="card-header"><span>🔑 Kunci API AI (Gratis)</span><span id="keyBadge" class="hint">Belum diisi</span></div>
-    <input type="text" id="groqKeyInput" placeholder="Groq API Key (gsk_...) - Utama" autocomplete="off" />
-    <input type="text" id="geminiKeyInput" placeholder="Gemini API Key (AIza...) - Cadangan" autocomplete="off" />
-    <button type="button" class="primary" id="saveKeysBtn">💾 Simpan Kunci API</button>
   </div>
   <div class="card">
     <div class="card-header">
@@ -131,6 +125,12 @@
     <div class="card-header"><span>📂 Daftar Karya (<span id="trackCount">0</span>)</span></div>
     <div id="playlistContainer" style="display:flex;flex-direction:column;gap:8px"></div>
   </div>
+  <div class="card">
+    <div class="card-header"><span>🔑 Kunci API AI (Gratis)</span><span id="keyBadge" class="hint">Belum diisi</span></div>
+    <input type="text" id="groqKeyInput" placeholder="Groq API Key (gsk_...) - Utama" autocomplete="off" />
+    <input type="text" id="geminiKeyInput" placeholder="Gemini API Key (AIza...) - Cadangan" autocomplete="off" />
+    <button type="button" class="primary" id="saveKeysBtn">💾 Simpan Kunci API</button>
+  </div>
 </div>
 <audio id="audioPlayer"></audio>
 <script>
@@ -152,7 +152,7 @@ function parseTxt(raw){if(!raw||!raw.trim())return[];const out=[];raw.split('\n'
 function renderSubs(){const t=tracks[currentIndex];if(!t)return;cues=t.cues||[];$('srtEditor').value=toTxt(cues);$('shiftRow').style.display=cues.length?'flex':'none';if(t.type.startsWith('video/')&&!audioOnly){$('lyricsBox').style.display='none';$('videoCaption').style.display='none'}else{$('lyricsBox').style.display='flex';$('videoCaption').style.display='none';$('lyricsBox').innerHTML=cues.length?cues.map(c=>`<div class="lyric-line" data-s="${c.start}">${c.text}</div>`).join(''):'<div class="empty-stage">Belum ada teks.<br>Tekan <b>✨ Buat Subtitle Otomatis</b> atau <b>🎯 Ketuk Lirik</b>.</div>';$('lyricsBox').querySelectorAll('.lyric-line').forEach(el=>el.onclick=()=>{const m=getMedia();m.currentTime=parseFloat(el.dataset.s);m.play()})}}
 function syncTime(sec){if(!cues.length)return;const idx=cues.findIndex(c=>sec>=c.start&&sec<c.end),t=tracks[currentIndex];if(t?.type.startsWith('video/')&&!audioOnly){$('videoCaption').style.display=idx!==-1?'block':'none';if(idx!==-1)$('videoCaption').textContent=cues[idx].text}else{$('lyricsBox').querySelectorAll('.lyric-line').forEach((el,i)=>{el.classList.toggle('active',i===idx);if(i===idx)el.scrollIntoView({behavior:'smooth',block:'center'})})}}
 function loadTrack(idx,play){if(idx<0||idx>=tracks.length)return;currentIndex=idx;const t=tracks[idx];vid.pause();aud.pause();if(objUrl)URL.revokeObjectURL(objUrl);const b=t.blob instanceof Blob?t.blob:new Blob([t.buffer],{type:t.type});objUrl=URL.createObjectURL(b);const isV=t.type.startsWith('video/');$('audioOnlyBtn').style.display=isV?'inline-flex':'none';$('trackTitle').textContent=t.name;$('trackMeta').textContent=(isV?'🎬 Video':'🎵 Audio')+' • '+(t.cues?.length?'✅ Teks Tersimpan':'Tanpa teks');if(isV&&!audioOnly){vid.style.display='block';vid.src=objUrl;vid.playbackRate=parseFloat($('speedSelect').value);if(play)vid.play().catch(()=>{})}else{vid.style.display='none';aud.src=objUrl;aud.playbackRate=parseFloat($('speedSelect').value);if(play)aud.play().catch(()=>{})}renderSubs();renderList();if('mediaSession'in navigator){navigator.mediaSession.metadata=new MediaMetadata({title:t.name,artist:'Studio Player Offline'});navigator.mediaSession.setActionHandler('play',()=>getMedia().play());navigator.mediaSession.setActionHandler('pause',()=>getMedia().pause());navigator.mediaSession.setActionHandler('previoustrack',prevTrk);navigator.mediaSession.setActionHandler('nexttrack',nextTrk)}}
-const prevTrk=()=>{if(!tracks.length)return;const m=getMedia();if(m.currentTime>4){m.currentTime=0;return}loadTrack((currentIndex-1+tracks.length)%tracks.length,true)};
+  const prevTrk=()=>{if(!tracks.length)return;const m=getMedia();if(m.currentTime>4){m.currentTime=0;return}loadTrack((currentIndex-1+tracks.length)%tracks.length,true)};
 const nextTrk=()=>{if(!tracks.length)return;loadTrack(isShuffle&&tracks.length>1?Math.floor(Math.random()*tracks.length):(currentIndex+1)%tracks.length,true)};
 [vid,aud].forEach(m=>{m.onplay=()=>$('playPauseBtn').textContent='⏸️';m.onpause=()=>$('playPauseBtn').textContent='▶️';m.ontimeupdate=()=>{if(m!==getMedia())return;$('seekBar').max=m.duration||100;$('seekBar').value=m.currentTime;$('currentTime').textContent=fmt(m.currentTime);$('totalTime').textContent=fmt(m.duration);syncTime(m.currentTime)};m.onended=()=>{if(loopMode==='one'){m.currentTime=0;m.play()}else if(loopMode==='all'||currentIndex<tracks.length-1)nextTrk()}});
 $('playPauseBtn').onclick=()=>{if(currentIndex===-1&&tracks.length)return loadTrack(0,true);const m=getMedia();m.paused?m.play():m.pause()};
