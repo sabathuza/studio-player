@@ -12,7 +12,6 @@
       --surface: #1e293b;
       --surface-light: #334155;
       --primary: #3b82f6;
-      --primary-hover: #2563eb;
       --accent: #10b981;
       --danger: #ef4444;
       --text: #f8fafc;
@@ -30,14 +29,12 @@
     
     .container { width: 100%; max-width: 600px; margin: 0 auto; padding: 14px; display: flex; flex-direction: column; gap: 14px; }
     
-    /* Stage Area (Video / Lyric Display) */
     .stage {
       background: #020617; border-radius: 14px; overflow: hidden; border: 1px solid var(--surface-light);
       position: relative; min-height: 240px; display: flex; flex-direction: column; justify-content: center; align-items: center;
     }
     video { width: 100%; max-height: 320px; display: none; background: #000; }
     
-    /* Video Caption Overlay */
     .video-caption {
       position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%);
       background: rgba(0, 0, 0, 0.78); color: #fff; padding: 6px 14px; border-radius: 8px;
@@ -45,7 +42,6 @@
       line-height: 1.4; text-shadow: 0 1px 2px #000;
     }
 
-    /* Music Lyrics Box */
     .lyrics-box {
       width: 100%; height: 250px; overflow-y: auto; padding: 20px 16px; text-align: center;
       display: flex; flex-direction: column; gap: 12px; scroll-behavior: smooth;
@@ -54,7 +50,6 @@
     .lyric-line.active { color: #fff; font-size: 1.18rem; font-weight: 700; transform: scale(1.03); text-shadow: 0 0 12px rgba(59,130,246,0.6); }
     .empty-stage { color: var(--text-muted); font-size: 0.9rem; text-align: center; padding: 24px; }
 
-    /* Track Info & Progress */
     .track-info { text-align: center; }
     .track-title { font-size: 1.1rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .track-meta { font-size: 0.8rem; color: var(--text-muted); margin-top: 4px; }
@@ -63,7 +58,6 @@
     input[type="range"] { width: 100%; accent-color: var(--primary); height: 6px; border-radius: 4px; cursor: pointer; }
     .time-row { display: flex; justify-content: space-between; font-size: 0.78rem; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 
-    /* Controls */
     .controls { display: flex; justify-content: center; align-items: center; gap: 14px; }
     button {
       background: var(--surface); color: var(--text); border: 1px solid var(--surface-light);
@@ -80,17 +74,15 @@
     .sub-controls { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
     .sub-controls button { font-size: 0.78rem; padding: 7px 10px; }
 
-    /* AI Subtitle & Editor Panel */
     .card { background: var(--surface); border-radius: 12px; padding: 14px; border: 1px solid var(--surface-light); display: flex; flex-direction: column; gap: 10px; }
     .card-header { display: flex; justify-content: space-between; align-items: center; font-size: 0.92rem; font-weight: 700; }
-    .status-bar { font-size: 0.8rem; color: #38bdf8; background: rgba(56, 189, 248, 0.1); padding: 8px 10px; border-radius: 8px; display: none; }
+    .status-bar { font-size: 0.8rem; color: #38bdf8; background: rgba(56, 189, 248, 0.12); padding: 8px 10px; border-radius: 8px; display: none; }
     
     textarea {
       width: 100%; height: 150px; background: #0f172a; color: #f8fafc; border: 1px solid var(--surface-light);
       border-radius: 8px; padding: 10px; font-size: 0.85rem; font-family: monospace; line-height: 1.4; resize: vertical;
     }
 
-    /* Playlist */
     .playlist-item {
       display: flex; justify-content: space-between; align-items: center; padding: 10px 12px;
       background: #0f172a; border-radius: 8px; border: 1px solid transparent; gap: 10px;
@@ -107,15 +99,14 @@
 <body>
 
 <header>
-  <h1>🎵 Studio Player <span class="badge">OFFLINE</span></h1>
-  <label style="background: var(--primary); color: #fff; padding: 8px 12px; border-radius: 8px; font-size: 0.82rem; font-weight: 600; cursor: pointer;">
-    + Tambah File
-    <input type="file" id="fileInput" accept="audio/*,video/*" multiple hidden />
-  </label>
+  <h1>🎵 Studio Player <span class="badge">v2</span></h1>
+  <button class="primary" id="addFileBtn" style="padding: 8px 12px; font-size: 0.82rem;">+ Tambah File</button>
+  <input type="file" id="fileInput" accept="*/*" multiple style="display:none;" />
 </header>
 
 <div class="container">
-  <!-- Area Visual Video atau Teks Lirik Musik -->
+  <div class="status-bar" id="globalStatus"></div>
+
   <div class="stage" id="stageArea">
     <video id="videoPlayer" playsinline></video>
     <div class="video-caption" id="videoCaption"></div>
@@ -124,7 +115,6 @@
     </div>
   </div>
 
-  <!-- Info Trek & Seekbar -->
   <div class="track-info">
     <div class="track-title" id="trackTitle">Belum ada media dipilih</div>
     <div class="track-meta" id="trackMeta">Siap memutar secara offline</div>
@@ -138,7 +128,6 @@
     </div>
   </div>
 
-  <!-- Tombol Kontrol Utama (Previous, Play/Pause, Next) -->
   <div class="controls">
     <button class="icon-btn" id="shuffleBtn" title="Acak">🔀</button>
     <button class="icon-btn" id="prevBtn" title="Sebelumnya">⏮️</button>
@@ -147,7 +136,6 @@
     <button class="icon-btn" id="loopBtn" title="Ulangi">🔁</button>
   </div>
 
-  <!-- Kontrol Tambahan -->
   <div class="sub-controls">
     <button id="audioOnlyBtn" style="display: none;">🎧 Mode Audio Saja (Layar Mati)</button>
     <select id="speedSelect" title="Kecepatan Putar">
@@ -159,7 +147,6 @@
     </select>
   </div>
 
-  <!-- Panel Subtitle / Lirik Otomatis Offline -->
   <div class="card">
     <div class="card-header">
       <span>📝 Teks / Subtitle Otomatis</span>
@@ -180,14 +167,12 @@
 
     <div class="status-bar" id="aiStatus"></div>
 
-    <!-- Editor Teks Manual -->
     <div id="editorBox" style="display: none; flex-direction: column; gap: 8px;">
       <textarea id="srtEditor" placeholder="Format waktu:&#10;[00:05.00] Baris lirik pertama&#10;[00:10.50] Baris lirik kedua"></textarea>
       <button class="primary" id="saveSrtBtn">💾 Simpan Perubahan Teks</button>
     </div>
   </div>
 
-  <!-- Daftar Putar Tersimpan Offline -->
   <div class="card">
     <div class="card-header">
       <span>📂 Daftar Karya Tersimpan (<span id="trackCount">0</span>)</span>
@@ -196,18 +181,15 @@
   </div>
 </div>
 
-<!-- Audio element tersembunyi untuk pemutaran audio murni & background playback -->
 <audio id="audioPlayer"></audio>
 
 <script type="module">
-  // Daftarkan Service Worker agar 100% offline
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js').catch(console.error);
+    navigator.serviceWorker.register('./sw.js').then(reg => reg.update()).catch(console.error);
   }
 
-  // --- DATABASE LOKAL (IndexedDB) ---
   const DB_NAME = 'StudioPlayerDB';
-  const DB_VERSION = 1;
+  const DB_VERSION = 2;
   let db;
 
   function openDB() {
@@ -251,18 +233,18 @@
     });
   }
 
-  // --- STATE APLIKASI ---
   let tracks = [];
   let currentIndex = -1;
   let isShuffle = false;
-  let loopMode = 'all'; // 'all' | 'one' | 'none'
+  let loopMode = 'all';
   let audioOnlyVideo = false;
   let currentObjectUrl = null;
-  let parsedCues = []; // [{ start, end, text }]
+  let parsedCues = [];
   let transcriberPipeline = null;
 
-  // --- ELEMEN DOM ---
+  const addFileBtn = document.getElementById('addFileBtn');
   const fileInput = document.getElementById('fileInput');
+  const globalStatus = document.getElementById('globalStatus');
   const videoPlayer = document.getElementById('videoPlayer');
   const audioPlayer = document.getElementById('audioPlayer');
   const videoCaption = document.getElementById('videoCaption');
@@ -290,6 +272,30 @@
   const playlistContainer = document.getElementById('playlistContainer');
   const trackCount = document.getElementById('trackCount');
 
+  function showMsg(msg, isError = false) {
+    globalStatus.style.display = 'block';
+    globalStatus.style.color = isError ? '#fca5a5' : '#38bdf8';
+    globalStatus.textContent = msg;
+    if (!isError) {
+      setTimeout(() => { globalStatus.style.display = 'none'; }, 3500);
+    }
+  }
+
+  function detectMimeType(file) {
+    if (file.type && (file.type.startsWith('audio/') || file.type.startsWith('video/'))) {
+      return file.type;
+    }
+    const ext = file.name.split('.').pop().toLowerCase();
+    const videoExts = ['mp4', 'mkv', 'webm', 'mov', 'avi', '3gp'];
+    return videoExts.includes(ext) ? `video/${ext === 'mov' ? 'mp4' : ext}` : 'audio/mpeg';
+  }
+
+  function getBlobFromTrack(track) {
+    if (track.blob instanceof Blob) return track.blob;
+    if (track.buffer) return new Blob([track.buffer], { type: track.type });
+    return null;
+  }
+
   function getActiveMedia() {
     if (currentIndex < 0 || !tracks[currentIndex]) return audioPlayer;
     const isVideo = tracks[currentIndex].type.startsWith('video/');
@@ -303,7 +309,6 @@
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   }
 
-  // --- PARSER & FORMATTER LIRIK / SUBTITLE ---
   function cuesToText(cues) {
     return cues.map(c => {
       const m = Math.floor(c.start / 60);
@@ -398,7 +403,6 @@
     }
   }
 
-  // --- PEMUTARAN MEDIA & MEDIA SESSION (LOCK SCREEN) ---
   function updateMediaSession(track) {
     if ('mediaSession' in navigator) {
       navigator.mediaSession.metadata = new MediaMetadata({
@@ -424,7 +428,13 @@
     videoPlayer.pause();
     audioPlayer.pause();
     if (currentObjectUrl) URL.revokeObjectURL(currentObjectUrl);
-    currentObjectUrl = URL.createObjectURL(track.blob);
+
+    const mediaBlob = getBlobFromTrack(track);
+    if (!mediaBlob) {
+      showMsg('File media rusak atau kosong, silakan hapus dan masukkan ulang.', true);
+      return;
+    }
+    currentObjectUrl = URL.createObjectURL(mediaBlob);
 
     const isVideo = track.type.startsWith('video/');
     audioOnlyBtn.style.display = isVideo ? 'inline-flex' : 'none';
@@ -436,12 +446,12 @@
       videoPlayer.style.display = 'block';
       videoPlayer.src = currentObjectUrl;
       videoPlayer.playbackRate = parseFloat(speedSelect.value);
-      if (autoPlay) videoPlayer.play();
+      if (autoPlay) videoPlayer.play().catch(e => showMsg('Ketuk tombol Play untuk memulai pemutaran.'));
     } else {
       videoPlayer.style.display = 'none';
       audioPlayer.src = currentObjectUrl;
       audioPlayer.playbackRate = parseFloat(speedSelect.value);
-      if (autoPlay) audioPlayer.play();
+      if (autoPlay) audioPlayer.play().catch(e => showMsg('Ketuk tombol Play untuk memulai pemutaran.'));
     }
 
     renderSubtitlesUI();
@@ -462,15 +472,4 @@
 
   function playNext() {
     if (!tracks.length) return;
-    if (isShuffle && tracks.length > 1) {
-      let randIdx;
-      do { randIdx = Math.floor(Math.random() * tracks.length); } while (randIdx === currentIndex);
-      loadTrack(randIdx, true);
-    } else {
-      const nextIdx = (currentIndex + 1) % tracks.length;
-      loadTrack(nextIdx, true);
-    }
-  }
-
-  function attachMediaEvents(mediaEl) {
-    mediaEl.addEventListener('play', () => { playPauseBtn.textC
+    if (isShuffle && tracks.length > 1) 
