@@ -55,7 +55,7 @@
 </head>
 <body>
 <header>
-  <h1>🎵 Studio Player <span class="badge">v9</span></h1>
+  <h1>🎵 Studio Player <span class="badge">v10</span></h1>
   <label for="fileInput" class="upload-label">+ Tambah File</label>
   <input type="file" id="fileInput" multiple />
 </header>
@@ -82,6 +82,7 @@
     <button type="button" class="icon-btn active-toggle" id="loopBtn">🔁</button>
   </div>
   <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
+    <button type="button" id="pipBtn" style="font-size:.78rem">🪟 Lirik Mengambang</button>
     <button type="button" id="audioOnlyBtn" style="display:none;font-size:.78rem">🎧 Mode Audio Saja</button>
     <select id="speedSelect"><option value="0.75">0.75x</option><option value="1" selected>1.0x Normal</option><option value="1.25">1.25x</option><option value="1.5">1.5x</option></select>
   </div>
@@ -133,10 +134,12 @@
   </div>
 </div>
 <audio id="audioPlayer"></audio>
+<canvas id="pipCanvas" width="480" height="220" style="display:none"></canvas>
+<video id="pipVideo" muted playsinline style="position:fixed;width:1px;height:1px;opacity:0;pointer-events:none"></video>
 <script>
 if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').then(r=>r.update()).catch(()=>{});
-let db,tracks=[],currentIndex=-1,isShuffle=false,loopMode='all',audioOnly=false,objUrl=null,cues=[],syncLines=[],syncIdx=0,syncRes=[];
-const $=id=>document.getElementById(id),vid=$('videoPlayer'),aud=$('audioPlayer');
+let db,tracks=[],currentIndex=-1,isShuffle=false,loopMode='all',audioOnly=false,objUrl=null,cues=[],syncLines=[],syncIdx=0,syncRes=[],activeCueIdx=-1;
+const $=id=>document.getElementById(id),vid=$('videoPlayer'),aud=$('audioPlayer'),pipCvs=$('pipCanvas'),pipVid=$('pipVideo'),pipCtx=pipCvs.getContext('2d');
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('StudioPlayerDB',3);r.onupgradeneeded=e=>{if(!e.target.result.objectStoreNames.contains('tracks'))e.target.result.createObjectStore('tracks',{keyPath:'id'})};r.onsuccess=()=>{db=r.result;res(db)};r.onerror=()=>rej(r.error)})}
 const dbPut=o=>new Promise((res,rej)=>{const t=db.transaction('tracks','readwrite');t.objectStore('tracks').put(o);t.oncomplete=res;t.onerror=()=>rej(t.error)});
 const dbAll=()=>new Promise((res,rej)=>{const r=db.transaction('tracks','readonly').objectStore('tracks').getAll();r.onsuccess=()=>res(r.result||[]);r.onerror=()=>rej(r.error)});
@@ -149,8 +152,11 @@ const getMedia=()=>currentIndex>=0&&tracks[currentIndex]?.type.startsWith('video
 const fmt=s=>!isFinite(s)||s<0?'00:00':String(Math.floor(s/60)).padStart(2,'0')+':'+String(Math.floor(s%60)).padStart(2,'0');
 const toTxt=arr=>arr.map(c=>'['+String(Math.floor(c.start/60)).padStart(2,'0')+':'+(c.start%60).toFixed(2).padStart(5,'0')+'] '+c.text).join('\n');
 function parseTxt(raw){if(!raw||!raw.trim())return[];const out=[];raw.split('\n').map(l=>l.trim()).filter(Boolean).forEach((l,i)=>{const m=l.match(/^\[(\d{1,2}):(\d{2}(?:\.\d+)?)\]\s*(.*)$/);if(m){const st=parseInt(m[1],10)*60+parseFloat(m[2]);out.push({start:st,end:st+5,text:m[3]})}else out.push({start:i*4,end:(i+1)*4,text:l})});for(let i=0;i<out.length-1;i++)out[i].end=out[i+1].start;if(out.length)out[out.length-1].end=out[out.length-1].start+10;return out}
-function renderSubs(){const t=tracks[currentIndex];if(!t)return;cues=t.cues||[];$('srtEditor').value=toTxt(cues);$('shiftRow').style.display=cues.length?'flex':'none';if(t.type.startsWith('video/')&&!audioOnly){$('lyricsBox').style.display='none';$('videoCaption').style.display='none'}else{$('lyricsBox').style.display='flex';$('videoCaption').style.display='none';$('lyricsBox').innerHTML=cues.length?cues.map(c=>`<div class="lyric-line" data-s="${c.start}">${c.text}</div>`).join(''):'<div class="empty-stage">Belum ada teks.<br>Tekan <b>✨ Buat Subtitle Otomatis</b> atau <b>🎯 Ketuk Lirik</b>.</div>';$('lyricsBox').querySelectorAll('.lyric-line').forEach(el=>el.onclick=()=>{const m=getMedia();m.currentTime=parseFloat(el.dataset.s);m.play()})}}
-function syncTime(sec){if(!cues.length)return;const idx=cues.findIndex(c=>sec>=c.start&&sec<c.end),t=tracks[currentIndex];if(t?.type.startsWith('video/')&&!audioOnly){$('videoCaption').style.display=idx!==-1?'block':'none';if(idx!==-1)$('videoCaption').textContent=cues[idx].text}else{$('lyricsBox').querySelectorAll('.lyric-line').forEach((el,i)=>{el.classList.toggle('active',i===idx);if(i===idx)el.scrollIntoView({behavior:'smooth',block:'center'})})}}
+function drawPip(){pipCtx.fillStyle='#020617';pipCtx.fillRect(0,0,480,220);pipCtx.strokeStyle='#3b82f6';pipCtx.lineWidth=4;pipCtx.strokeRect(2,2,476,216);const t=tracks[currentIndex];pipCtx.fillStyle='#38bdf8';pipCtx.font='bold 16px sans-serif';pipCtx.textAlign='center';pipCtx.fillText(t?t.name.slice(0,38):'Studio Player',240,34);const cur=activeCueIdx>=0&&cues[activeCueIdx]?cues[activeCueIdx].text:(cues.length?'♪ ... ♪':'(Belum ada teks lirik)'),nxt=activeCueIdx>=0&&cues[activeCueIdx+1]?cues[activeCueIdx+1].text:'';pipCtx.fillStyle='#ffffff';pipCtx.font='bold 24px sans-serif';const words=cur.split(' ');let line='',lines=[];for(let w of words){if(pipCtx.measureText(line+w).width>430){lines.push(line);line=w+' '}else line+=w+' '}lines.push(line);lines.slice(0,3).forEach((l,i)=>pipCtx.fillText(l.trim(),240,95+i*30));if(nxt){pipCtx.fillStyle='#94a3b8';pipCtx.font='16px sans-serif';pipCtx.fillText(nxt.slice(0,44),240,196)}}
+$('pipBtn').onclick=async()=>{if(currentIndex<0)return alert('Putar lagu/video dulu.');try{if(document.pictureInPictureElement){await document.exitPictureInPicture();$('pipBtn').classList.remove('active-toggle');return}const t=tracks[currentIndex];if(t.type.startsWith('video/')&&!audioOnly){await vid.requestPictureInPicture()}else{drawPip();if(!pipVid.srcObject)pipVid.srcObject=pipCvs.captureStream(10);await pipVid.play();await pipVid.requestPictureInPicture()}$('pipBtn').classList.add('active-toggle');msg('🪟 Lirik mengambang aktif! Tekan Home untuk buka app lain.')}catch(e){msg('❌ PiP gagal: '+e.message,true)}};
+[vid,pipVid].forEach(v=>v.addEventListener('leavepictureinpicture',()=>$('pipBtn').classList.remove('active-toggle')));
+function renderSubs(){const t=tracks[currentIndex];if(!t)return;cues=t.cues||[];activeCueIdx=-1;$('srtEditor').value=toTxt(cues);$('shiftRow').style.display=cues.length?'flex':'none';if(t.type.startsWith('video/')&&!audioOnly){$('lyricsBox').style.display='none';$('videoCaption').style.display='none'}else{$('lyricsBox').style.display='flex';$('videoCaption').style.display='none';$('lyricsBox').innerHTML=cues.length?cues.map(c=>`<div class="lyric-line" data-s="${c.start}">${c.text}</div>`).join(''):'<div class="empty-stage">Belum ada teks.<br>Tekan <b>✨ Buat Subtitle Otomatis</b> atau <b>🎯 Ketuk Lirik</b>.</div>';$('lyricsBox').querySelectorAll('.lyric-line').forEach(el=>el.onclick=()=>{const m=getMedia();m.currentTime=parseFloat(el.dataset.s);m.play()})}drawPip()}
+function syncTime(sec){if(!cues.length)return;const idx=cues.findIndex(c=>sec>=c.start&&sec<c.end),t=tracks[currentIndex];if(idx!==activeCueIdx){activeCueIdx=idx;drawPip()}if(t?.type.startsWith('video/')&&!audioOnly){$('videoCaption').style.display=idx!==-1?'block':'none';if(idx!==-1)$('videoCaption').textContent=cues[idx].text}else{$('lyricsBox').querySelectorAll('.lyric-line').forEach((el,i)=>{el.classList.toggle('active',i===idx);if(i===idx)el.scrollIntoView({behavior:'smooth',block:'center'})})}}
 function loadTrack(idx,play){if(idx<0||idx>=tracks.length)return;currentIndex=idx;const t=tracks[idx];vid.pause();aud.pause();if(objUrl)URL.revokeObjectURL(objUrl);const b=t.blob instanceof Blob?t.blob:new Blob([t.buffer],{type:t.type});objUrl=URL.createObjectURL(b);const isV=t.type.startsWith('video/');$('audioOnlyBtn').style.display=isV?'inline-flex':'none';$('trackTitle').textContent=t.name;$('trackMeta').textContent=(isV?'🎬 Video':'🎵 Audio')+' • '+(t.cues?.length?'✅ Teks Tersimpan':'Tanpa teks');if(isV&&!audioOnly){vid.style.display='block';vid.src=objUrl;vid.playbackRate=parseFloat($('speedSelect').value);if(play)vid.play().catch(()=>{})}else{vid.style.display='none';aud.src=objUrl;aud.playbackRate=parseFloat($('speedSelect').value);if(play)aud.play().catch(()=>{})}renderSubs();renderList();if('mediaSession'in navigator){navigator.mediaSession.metadata=new MediaMetadata({title:t.name,artist:'Studio Player Offline'});navigator.mediaSession.setActionHandler('play',()=>getMedia().play());navigator.mediaSession.setActionHandler('pause',()=>getMedia().pause());navigator.mediaSession.setActionHandler('previoustrack',prevTrk);navigator.mediaSession.setActionHandler('nexttrack',nextTrk)}}
   const prevTrk=()=>{if(!tracks.length)return;const m=getMedia();if(m.currentTime>4){m.currentTime=0;return}loadTrack((currentIndex-1+tracks.length)%tracks.length,true)};
 const nextTrk=()=>{if(!tracks.length)return;loadTrack(isShuffle&&tracks.length>1?Math.floor(Math.random()*tracks.length):(currentIndex+1)%tracks.length,true)};
