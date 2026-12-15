@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>Studio Player Offline</title>
+  <link rel="manifest" href="manifest.json" />
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-light: #334155;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --accent: #10b981;
+      --danger: #ef4444;
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; padding-bottom: 24px; }
+    
+    header {
+      background: var(--surface); padding: 14px 16px; display: flex; justify-content: space-between;
+      align-items: center; border-bottom: 1px solid var(--surface-light); position: sticky; top: 0; z-index: 20;
+    }
+    header h1 { font-size: 1.1rem; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+    .badge { font-size: 0.7rem; background: var(--accent); color: #000; padding: 2px 6px; border-radius: 4px; font-weight: 700; }
+    
+    .container { width: 100%; max-width: 600px; margin: 0 auto; padding: 14px; display: flex; flex-direction: column; gap: 14px; }
+    
+    /* Stage Area (Video / Lyric Display) */
+    .stage {
+      background: #020617; border-radius: 14px; overflow: hidden; border: 1px solid var(--surface-light);
+      position: relative; min-height: 240px; display: flex; flex-direction: column; justify-content: center; align-items: center;
+    }
+    video { width: 100%; max-height: 320px; display: none; background: #000; }
+    
+    /* Video Caption Overlay */
+    .video-caption {
+      position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%);
+      background: rgba(0, 0, 0, 0.78); color: #fff; padding: 6px 14px; border-radius: 8px;
+      font-size: 0.95rem; text-align: center; max-width: 92%; pointer-events: none; display: none;
+      line-height: 1.4; text-shadow: 0 1px 2px #000;
+    }
+
+    /* Music Lyrics Box */
+    .lyrics-box {
+      width: 100%; height: 250px; overflow-y: auto; padding: 20px 16px; text-align: center;
+      display: flex; flex-direction: column; gap: 12px; scroll-behavior: smooth;
+    }
+    .lyric-line { font-size: 1rem; color: var(--text-muted); transition: all 0.25s ease; cursor: pointer; line-height: 1.5; }
+    .lyric-line.active { color: #fff; font-size: 1.18rem; font-weight: 700; transform: scale(1.03); text-shadow: 0 0 12px rgba(59,130,246,0.6); }
+    .empty-stage { color: var(--text-muted); font-size: 0.9rem; text-align: center; padding: 24px; }
+
+    /* Track Info & Progress */
+    .track-info { text-align: center; }
+    .track-title { font-size: 1.1rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .track-meta { font-size: 0.8rem; color: var(--text-muted); margin-top: 4px; }
+    
+    .progress-wrap { display: flex; flex-direction: column; gap: 6px; }
+    input[type="range"] { width: 100%; accent-color: var(--primary); height: 6px; border-radius: 4px; cursor: pointer; }
+    .time-row { display: flex; justify-content: space-between; font-size: 0.78rem; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+
+    /* Controls */
+    .controls { display: flex; justify-content: center; align-items: center; gap: 14px; }
+    button {
+      background: var(--surface); color: var(--text); border: 1px solid var(--surface-light);
+      padding: 10px 14px; border-radius: 10px; font-size: 0.9rem; font-weight: 600; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px; transition: 0.15s;
+    }
+    button:active { transform: scale(0.96); }
+    button.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+    button.play-btn { width: 58px; height: 58px; border-radius: 50%; font-size: 1.3rem; background: var(--primary); border: none; color: #fff; }
+    button.icon-btn { width: 44px; height: 44px; border-radius: 50%; padding: 0; font-size: 1.1rem; }
+    button.active-toggle { background: var(--accent); color: #000; border-color: var(--accent); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .sub-controls { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+    .sub-controls button { font-size: 0.78rem; padding: 7px 10px; }
+
+    /* AI Subtitle & Editor Panel */
+    .card { background: var(--surface); border-radius: 12px; padding: 14px; border: 1px solid var(--surface-light); display: flex; flex-direction: column; gap: 10px; }
+    .card-header { display: flex; justify-content: space-between; align-items: center; font-size: 0.92rem; font-weight: 700; }
+    .status-bar { font-size: 0.8rem; color: #38bdf8; background: rgba(56, 189, 248, 0.1); padding: 8px 10px; border-radius: 8px; display: none; }
+    
+    textarea {
+      width: 100%; height: 150px; background: #0f172a; color: #f8fafc; border: 1px solid var(--surface-light);
+      border-radius: 8px; padding: 10px; font-size: 0.85rem; font-family: monospace; line-height: 1.4; resize: vertical;
+    }
+
+    /* Playlist */
+    .playlist-item {
+      display: flex; justify-content: space-between; align-items: center; padding: 10px 12px;
+      background: #0f172a; border-radius: 8px; border: 1px solid transparent; gap: 10px;
+    }
+    .playlist-item.playing { border-color: var(--primary); background: rgba(59, 130, 246, 0.12); }
+    .item-main { flex: 1; min-width: 0; cursor: pointer; }
+    .item-name { font-size: 0.9rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .item-sub { font-size: 0.75rem; color: var(--text-muted); margin-top: 2px; }
+    .del-btn { background: transparent; border: none; color: var(--danger); padding: 6px; font-size: 1rem; }
+
+    select { background: var(--surface); color: var(--text); border: 1px solid var(--surface-light); padding: 6px 8px; border-radius: 8px; font-size: 0.8rem; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>🎵 Studio Player <span class="badge">OFFLINE</span></h1>
+  <label style="background: var(--primary); color: #fff; padding: 8px 12px; border-radius: 8px; font-size: 0.82rem; font-weight: 600; cursor: pointer;">
+    + Tambah File
+    <input type="file" id="fileInput" accept="audio/*,video/*" multiple hidden />
+  </label>
+</header>
+
+<div class="container">
+  <!-- Area Visual Video atau Teks Lirik Musik -->
+  <div class="stage" id="stageArea">
+    <video id="videoPlayer" playsinline></video>
+    <div class="video-caption" id="videoCaption"></div>
+    <div class="lyrics-box" id="lyricsBox">
+      <div class="empty-stage">Pilih lagu atau video karya Anda untuk mulai memutar.<br><br>Semua file & subtitle otomatis tersimpan offline di HP ini.</div>
+    </div>
+  </div>
+
+  <!-- Info Trek & Seekbar -->
+  <div class="track-info">
+    <div class="track-title" id="trackTitle">Belum ada media dipilih</div>
+    <div class="track-meta" id="trackMeta">Siap memutar secara offline</div>
+  </div>
+
+  <div class="progress-wrap">
+    <input type="range" id="seekBar" value="0" min="0" max="100" step="0.1" />
+    <div class="time-row">
+      <span id="currentTime">00:00</span>
+      <span id="totalTime">00:00</span>
+    </div>
+  </div>
+
+  <!-- Tombol Kontrol Utama (Previous, Play/Pause, Next) -->
+  <div class="controls">
+    <button class="icon-btn" id="shuffleBtn" title="Acak">🔀</button>
+    <button class="icon-btn" id="prevBtn" title="Sebelumnya">⏮️</button>
+    <button class="play-btn" id="playPauseBtn" title="Putar/Jeda">▶️</button>
+    <button class="icon-btn" id="nextBtn" title="Berikutnya">⏭️</button>
+    <button class="icon-btn" id="loopBtn" title="Ulangi">🔁</button>
+  </div>
+
+  <!-- Kontrol Tambahan -->
+  <div class="sub-controls">
+    <button id="audioOnlyBtn" style="display: none;">🎧 Mode Audio Saja (Layar Mati)</button>
+    <select id="speedSelect" title="Kecepatan Putar">
+      <option value="0.75">0.75x</option>
+      <option value="1" selected>1.0x Normal</option>
+      <option value="1.25">1.25x</option>
+      <option value="1.5">1.5x</option>
+      <option value="2">2.0x</option>
+    </select>
+  </div>
+
+  <!-- Panel Subtitle / Lirik Otomatis Offline -->
+  <div class="card">
+    <div class="card-header">
+      <span>📝 Teks / Subtitle Otomatis</span>
+      <div style="display: flex; gap: 6px;">
+        <button id="toggleEditorBtn" style="padding: 5px 9px; font-size: 0.78rem;">✏️ Edit Teks</button>
+        <button id="exportSrtBtn" style="padding: 5px 9px; font-size: 0.78rem;">⬇️ .SRT</button>
+      </div>
+    </div>
+
+    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+      <select id="langSelect">
+        <option value="indonesian">Bahasa Indonesia</option>
+        <option value="english">English</option>
+        <option value="auto">Deteksi Otomatis</option>
+      </select>
+      <button class="primary" id="generateSubBtn" style="flex: 1;">✨ Buat Subtitle Otomatis (AI Offline)</button>
+    </div>
+
+    <div class="status-bar" id="aiStatus"></div>
+
+    <!-- Editor Teks Manual -->
+    <div id="editorBox" style="display: none; flex-direction: column; gap: 8px;">
+      <textarea id="srtEditor" placeholder="Format waktu:&#10;[00:05.00] Baris lirik pertama&#10;[00:10.50] Baris lirik kedua"></textarea>
+      <button class="primary" id="saveSrtBtn">💾 Simpan Perubahan Teks</button>
+    </div>
+  </div>
+
+  <!-- Daftar Putar Tersimpan Offline -->
+  <div class="card">
+    <div class="card-header">
+      <span>📂 Daftar Karya Tersimpan (<span id="trackCount">0</span>)</span>
+    </div>
+    <div id="playlistContainer" style="display: flex; flex-direction: column; gap: 8px;"></div>
+  </div>
+</div>
+
+<!-- Audio element tersembunyi untuk pemutaran audio murni & background playback -->
+<audio id="audioPlayer"></audio>
+
+<script type="module">
+  // Daftarkan Service Worker agar 100% offline
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js').catch(console.error);
+  }
+
+  // --- DATABASE LOKAL (IndexedDB) ---
+  const DB_NAME = 'StudioPlayerDB';
+  const DB_VERSION = 1;
+  let db;
+
+  function openDB() {
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      req.onupgradeneeded = (e) => {
+        const database = e.target.result;
+        if (!database.objectStoreNames.contains('tracks')) {
+          database.createObjectStore('tracks', { keyPath: 'id' });
+        }
+      };
+      req.onsuccess = () => { db = req.result; resolve(db); };
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  function saveTrackToDB(trackObj) {
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('tracks', 'readwrite');
+      tx.objectStore('tracks').put(trackObj);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+
+  function getAllTracksFromDB() {
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('tracks', 'readonly');
+      const req = tx.objectStore('tracks').getAll();
+      req.onsuccess = () => resolve(req.result || []);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  function deleteTrackFromDB(id) {
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('tracks', 'readwrite');
+      tx.objectStore('tracks').delete(id);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+
+  // --- STATE APLIKASI ---
+  let tracks = [];
+  let currentIndex = -1;
+  let isShuffle = false;
+  let loopMode = 'all'; // 'all' | 'one' | 'none'
+  let audioOnlyVideo = false;
+  let currentObjectUrl = null;
+  let parsedCues = []; // [{ start, end, text }]
+  let transcriberPipeline = null;
+
+  // --- ELEMEN DOM ---
+  const fileInput = document.getElementById('fileInput');
+  const videoPlayer = document.getElementById('videoPlayer');
+  const audioPlayer = document.getElementById('audioPlayer');
+  const videoCaption = document.getElementById('videoCaption');
+  const lyricsBox = document.getElementById('lyricsBox');
+  const trackTitle = document.getElementById('trackTitle');
+  const trackMeta = document.getElementById('trackMeta');
+  const seekBar = document.getElementById('seekBar');
+  const currentTimeEl = document.getElementById('currentTime');
+  const totalTimeEl = document.getElementById('totalTime');
+  const playPauseBtn = document.getElementById('playPauseBtn');
+  const prevBtn = document.getElementById('prevBtn');
+  const nextBtn = document.getElementById('nextBtn');
+  const shuffleBtn = document.getElementById('shuffleBtn');
+  const loopBtn = document.getElementById('loopBtn');
+  const audioOnlyBtn = document.getElementById('audioOnlyBtn');
+  const speedSelect = document.getElementById('speedSelect');
+  const generateSubBtn = document.getElementById('generateSubBtn');
+  const langSelect = document.getElementById('langSelect');
+  const aiStatus = document.getElementById('aiStatus');
+  const toggleEditorBtn = document.getElementById('toggleEditorBtn');
+  const editorBox = document.getElementById('editorBox');
+  const srtEditor = document.getElementById('srtEditor');
+  const saveSrtBtn = document.getElementById('saveSrtBtn');
+  const exportSrtBtn = document.getElementById('exportSrtBtn');
+  const playlistContainer = document.getElementById('playlistContainer');
+  const trackCount = document.getElementById('trackCount');
+
+  function getActiveMedia() {
+    if (currentIndex < 0 || !tracks[currentIndex]) return audioPlayer;
+    const isVideo = tracks[currentIndex].type.startsWith('video/');
+    return (isVideo && !audioOnlyVideo) ? videoPlayer : audioPlayer;
+  }
+
+  function formatTime(sec) {
+    if (!isFinite(sec) || sec < 0) return '00:00';
+    const m = Math.floor(sec / 60);
+    const s = Math.floor(sec % 60);
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
+
+  // --- PARSER & FORMATTER LIRIK / SUBTITLE ---
+  function cuesToText(cues) {
+    return cues.map(c => {
+      const m = Math.floor(c.start / 60);
+      const s = (c.start % 60).toFixed(2).padStart(5, '0');
+      return `[${String(m).padStart(2, '0')}:${s}] ${c.text}`;
+    }).join('\n');
+  }
+
+  function parseTextToCues(rawText) {
+    if (!rawText || !rawText.trim()) return [];
+    const lines = rawText.split('\n').map(l => l.trim()).filter(Boolean);
+    const result = [];
+    const regex = /^\[(\d{1,2}):(\d{2}(?:\.\d+)?)\]\s*(.*)$/;
+
+    for (let i = 0; i < lines.length; i++) {
+      const match = lines[i].match(regex);
+      if (match) {
+        const start = parseInt(match[1], 10) * 60 + parseFloat(match[2]);
+        result.push({ start, end: start + 5, text: match[3] });
+      } else {
+        result.push({ start: i * 4, end: (i + 1) * 4, text: lines[i] });
+      }
+    }
+    for (let i = 0; i < result.length - 1; i++) {
+      result[i].end = result[i + 1].start;
+    }
+    return result;
+  }
+
+  function renderSubtitlesUI() {
+    const track = tracks[currentIndex];
+    if (!track) return;
+    parsedCues = track.cues || [];
+    srtEditor.value = cuesToText(parsedCues);
+
+    const isVideo = track.type.startsWith('video/') && !audioOnlyVideo;
+    if (isVideo) {
+      lyricsBox.style.display = 'none';
+      videoCaption.style.display = 'none';
+    } else {
+      lyricsBox.style.display = 'flex';
+      videoCaption.style.display = 'none';
+      if (parsedCues.length === 0) {
+        lyricsBox.innerHTML = `<div class="empty-stage">Belum ada teks/lirik untuk karya ini.<br><br>Tekan <b>"✨ Buat Subtitle Otomatis"</b> di bawah untuk membuat teks otomatis dari suara lagu/video.</div>`;
+      } else {
+        lyricsBox.innerHTML = parsedCues.map((c, idx) =>
+          `<div class="lyric-line" data-idx="${idx}" data-start="${c.start}">${c.text}</div>`
+        ).join('');
+        lyricsBox.querySelectorAll('.lyric-line').forEach(el => {
+          el.addEventListener('click', () => {
+            const media = getActiveMedia();
+            media.currentTime = parseFloat(el.dataset.start);
+            media.play();
+          });
+        });
+      }
+    }
+  }
+
+  function syncSubtitleTime(currentSec) {
+    if (!parsedCues.length) return;
+    let activeIdx = -1;
+    for (let i = 0; i < parsedCues.length; i++) {
+      if (currentSec >= parsedCues[i].start && currentSec < parsedCues[i].end) {
+        activeIdx = i;
+        break;
+      }
+    }
+
+    const track = tracks[currentIndex];
+    const isVideo = track && track.type.startsWith('video/') && !audioOnlyVideo;
+
+    if (isVideo) {
+      if (activeIdx !== -1) {
+        videoCaption.textContent = parsedCues[activeIdx].text;
+        videoCaption.style.display = 'block';
+      } else {
+        videoCaption.style.display = 'none';
+      }
+    } else {
+      const lineEls = lyricsBox.querySelectorAll('.lyric-line');
+      lineEls.forEach((el, idx) => {
+        if (idx === activeIdx) {
+          if (!el.classList.contains('active')) {
+            el.classList.add('active');
+            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }
+        } else {
+          el.classList.remove('active');
+        }
+      });
+    }
+  }
+
+  // --- PEMUTARAN MEDIA & MEDIA SESSION (LOCK SCREEN) ---
+  function updateMediaSession(track) {
+    if ('mediaSession' in navigator) {
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: track.name,
+        artist: 'Karya Pribadi • Studio Player Offline',
+        album: track.type.startsWith('video/') ? 'Video' : 'Musik'
+      });
+      navigator.mediaSession.setActionHandler('play', () => getActiveMedia().play());
+      navigator.mediaSession.setActionHandler('pause', () => getActiveMedia().pause());
+      navigator.mediaSession.setActionHandler('previoustrack', playPrevious);
+      navigator.mediaSession.setActionHandler('nexttrack', playNext);
+      navigator.mediaSession.setActionHandler('seekto', (details) => {
+        if (details.seekTime !== undefined) getActiveMedia().currentTime = details.seekTime;
+      });
+    }
+  }
+
+  function loadTrack(index, autoPlay = true) {
+    if (index < 0 || index >= tracks.length) return;
+    currentIndex = index;
+    const track = tracks[index];
+
+    videoPlayer.pause();
+    audioPlayer.pause();
+    if (currentObjectUrl) URL.revokeObjectURL(currentObjectUrl);
+    currentObjectUrl = URL.createObjectURL(track.blob);
+
+    const isVideo = track.type.startsWith('video/');
+    audioOnlyBtn.style.display = isVideo ? 'inline-flex' : 'none';
+
+    trackTitle.textContent = track.name;
+    trackMeta.textContent = `${isVideo ? '🎬 Video' : '🎵 Audio'} • ${track.cues?.length ? '✅ Teks Tersimpan' : 'Belum ada teks'}`;
+
+    if (isVideo && !audioOnlyVideo) {
+      videoPlayer.style.display = 'block';
+      videoPlayer.src = currentObjectUrl;
+      videoPlayer.playbackRate = parseFloat(speedSelect.value);
+      if (autoPlay) videoPlayer.play();
+    } else {
+      videoPlayer.style.display = 'none';
+      audioPlayer.src = currentObjectUrl;
+      audioPlayer.playbackRate = parseFloat(speedSelect.value);
+      if (autoPlay) audioPlayer.play();
+    }
+
+    renderSubtitlesUI();
+    renderPlaylist();
+    updateMediaSession(track);
+  }
+
+  function playPrevious() {
+    if (!tracks.length) return;
+    const media = getActiveMedia();
+    if (media.currentTime > 4) {
+      media.currentTime = 0;
+      return;
+    }
+    const prevIdx = (currentIndex - 1 + tracks.length) % tracks.length;
+    loadTrack(prevIdx, true);
+  }
+
+  function playNext() {
+    if (!tracks.length) return;
+    if (isShuffle && tracks.length > 1) {
+      let randIdx;
+      do { randIdx = Math.floor(Math.random() * tracks.length); } while (randIdx === currentIndex);
+      loadTrack(randIdx, true);
+    } else {
+      const nextIdx = (currentIndex + 1) % tracks.length;
+      loadTrack(nextIdx, true);
+    }
+  }
+
+  function attachMediaEvents(mediaEl) {
+    mediaEl.addEventListener('play', () => { playPauseBtn.textC
