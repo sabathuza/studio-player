@@ -27,6 +27,17 @@
     header h1 { font-size: 1.1rem; font-weight: 700; display: flex; align-items: center; gap: 8px; }
     .badge { font-size: 0.7rem; background: var(--accent); color: #000; padding: 2px 6px; border-radius: 4px; font-weight: 700; }
     
+    /* Label tombol upload yang ramah Android PWA */
+    .upload-label {
+      background: var(--primary); color: #fff; padding: 9px 14px; border-radius: 9px;
+      font-size: 0.85rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center;
+      position: relative; overflow: hidden; user-select: none;
+    }
+    .upload-label:active { transform: scale(0.96); }
+    .upload-label input[type="file"] {
+      position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; font-size: 100px;
+    }
+
     .container { width: 100%; max-width: 600px; margin: 0 auto; padding: 14px; display: flex; flex-direction: column; gap: 14px; }
     
     .stage {
@@ -76,7 +87,7 @@
 
     .card { background: var(--surface); border-radius: 12px; padding: 14px; border: 1px solid var(--surface-light); display: flex; flex-direction: column; gap: 10px; }
     .card-header { display: flex; justify-content: space-between; align-items: center; font-size: 0.92rem; font-weight: 700; }
-    .status-bar { font-size: 0.8rem; color: #38bdf8; background: rgba(56, 189, 248, 0.12); padding: 8px 10px; border-radius: 8px; display: none; }
+    .status-bar { font-size: 0.82rem; color: #38bdf8; background: rgba(56, 189, 248, 0.14); padding: 10px 12px; border-radius: 8px; display: none; line-height: 1.4; }
     
     textarea {
       width: 100%; height: 150px; background: #0f172a; color: #f8fafc; border: 1px solid var(--surface-light);
@@ -99,9 +110,11 @@
 <body>
 
 <header>
-  <h1>🎵 Studio Player <span class="badge">v2</span></h1>
-  <button class="primary" id="addFileBtn" style="padding: 8px 12px; font-size: 0.82rem;">+ Tambah File</button>
-  <input type="file" id="fileInput" accept="*/*" multiple style="display:none;" />
+  <h1>🎵 Studio Player <span class="badge">v3</span></h1>
+  <label class="upload-label">
+    + Tambah File
+    <input type="file" id="fileInput" multiple />
+  </label>
 </header>
 
 <div class="container">
@@ -189,7 +202,7 @@
   }
 
   const DB_NAME = 'StudioPlayerDB';
-  const DB_VERSION = 2;
+  const DB_VERSION = 3;
   let db;
 
   function openDB() {
@@ -242,7 +255,6 @@
   let parsedCues = [];
   let transcriberPipeline = null;
 
-  const addFileBtn = document.getElementById('addFileBtn');
   const fileInput = document.getElementById('fileInput');
   const globalStatus = document.getElementById('globalStatus');
   const videoPlayer = document.getElementById('videoPlayer');
@@ -277,7 +289,7 @@
     globalStatus.style.color = isError ? '#fca5a5' : '#38bdf8';
     globalStatus.textContent = msg;
     if (!isError) {
-      setTimeout(() => { globalStatus.style.display = 'none'; }, 3500);
+      setTimeout(() => { globalStatus.style.display = 'none'; }, 4000);
     }
   }
 
@@ -431,7 +443,7 @@
 
     const mediaBlob = getBlobFromTrack(track);
     if (!mediaBlob) {
-      showMsg('File media rusak atau kosong, silakan hapus dan masukkan ulang.', true);
+      showMsg('File media kosong, silakan hapus dan masukkan ulang.', true);
       return;
     }
     currentObjectUrl = URL.createObjectURL(mediaBlob);
@@ -446,12 +458,12 @@
       videoPlayer.style.display = 'block';
       videoPlayer.src = currentObjectUrl;
       videoPlayer.playbackRate = parseFloat(speedSelect.value);
-      if (autoPlay) videoPlayer.play().catch(e => showMsg('Ketuk tombol Play untuk memulai pemutaran.'));
+      if (autoPlay) videoPlayer.play().catch(() => showMsg('Ketuk tombol Play untuk mulai memutar.'));
     } else {
       videoPlayer.style.display = 'none';
       audioPlayer.src = currentObjectUrl;
       audioPlayer.playbackRate = parseFloat(speedSelect.value);
-      if (autoPlay) audioPlayer.play().catch(e => showMsg('Ketuk tombol Play untuk memulai pemutaran.'));
+      if (autoPlay) audioPlayer.play().catch(() => showMsg('Ketuk tombol Play untuk mulai memutar.'));
     }
 
     renderSubtitlesUI();
@@ -472,4 +484,279 @@
 
   function playNext() {
     if (!tracks.length) return;
-    if (isShuffle && tracks.length > 1) 
+    if (isShuffle && tracks.length > 1) {
+      let randIdx;
+      do { randIdx = Math.floor(Math.random() * tracks.length); } while (randIdx === currentIndex);
+      loadTrack(randIdx, true);
+    } else {
+      const nextIdx = (currentIndex + 1) % tracks.length;
+      loadTrack(nextIdx, true);
+    }
+  }
+
+  function attachMediaEvents(mediaEl) {
+    mediaEl.addEventListener('play', () => { playPauseBtn.textContent = '⏸️'; });
+    mediaEl.addEventListener('pause', () => { playPauseBtn.textContent = '▶️'; });
+    mediaEl.addEventListener('timeupdate', () => {
+      if (mediaEl !== getActiveMedia()) return;
+      seekBar.max = mediaEl.duration || 100;
+      seekBar.value = mediaEl.currentTime;
+      currentTimeEl.textContent = formatTime(mediaEl.currentTime);
+      totalTimeEl.textContent = formatTime(mediaEl.duration);
+      syncSubtitleTime(mediaEl.currentTime);
+    });
+    mediaEl.addEventListener('ended', () => {
+      if (loopMode === 'one') {
+        mediaEl.currentTime = 0;
+        mediaEl.play();
+      } else if (loopMode === 'all' || currentIndex < tracks.length - 1) {
+        playNext();
+      }
+    });
+  }
+  attachMediaEvents(videoPlayer);
+  attachMediaEvents(audioPlayer);
+
+  playPauseBtn.addEventListener('click', () => {
+    if (currentIndex === -1 && tracks.length > 0) { loadTrack(0, true); return; }
+    const media = getActiveMedia();
+    media.paused ? media.play() : media.pause();
+  });
+
+  prevBtn.addEventListener('click', playPrevious);
+  nextBtn.addEventListener('click', playNext);
+
+  shuffleBtn.addEventListener('click', () => {
+    isShuffle = !isShuffle;
+    shuffleBtn.classList.toggle('active-toggle', isShuffle);
+  });
+
+  loopBtn.addEventListener('click', () => {
+    if (loopMode === 'all') { loopMode = 'one'; loopBtn.textContent = '🔂'; loopBtn.classList.add('active-toggle'); }
+    else if (loopMode === 'one') { loopMode = 'none'; loopBtn.textContent = '🔁'; loopBtn.classList.remove('active-toggle'); }
+    else { loopMode = 'all'; loopBtn.textContent = '🔁'; loopBtn.classList.add('active-toggle'); }
+  });
+  loopBtn.classList.add('active-toggle');
+
+  audioOnlyBtn.addEventListener('click', () => {
+    if (currentIndex < 0) return;
+    const oldMedia = getActiveMedia();
+    const savedTime = oldMedia.currentTime;
+    const wasPlaying = !oldMedia.paused;
+
+    audioOnlyVideo = !audioOnlyVideo;
+    audioOnlyBtn.classList.toggle('active-toggle', audioOnlyVideo);
+    loadTrack(currentIndex, false);
+
+    const newMedia = getActiveMedia();
+    newMedia.currentTime = savedTime;
+    if (wasPlaying) newMedia.play();
+  });
+
+  seekBar.addEventListener('input', () => {
+    getActiveMedia().currentTime = parseFloat(seekBar.value);
+  });
+
+  speedSelect.addEventListener('change', () => {
+    const rate = parseFloat(speedSelect.value);
+    videoPlayer.playbackRate = rate;
+    audioPlayer.playbackRate = rate;
+  });
+
+  // --- PROSES UPLOAD FILE ---
+  fileInput.addEventListener('change', async (e) => {
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+
+    showMsg(`⏳ Membaca ${files.length} file (${files[0].name})...`);
+    let addedCount = 0;
+
+    for (const file of files) {
+      try {
+        const buffer = await file.arrayBuffer();
+        const mime = detectMimeType(file);
+        const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        const trackObj = {
+          id,
+          name: file.name.replace(/\.[^/.]+$/, '') || 'Tanpa Judul',
+          type: mime,
+          buffer,
+          cues: []
+        };
+        await saveTrackToDB(trackObj);
+        tracks.push(trackObj);
+        addedCount++;
+      } catch (err) {
+        console.error(err);
+        showMsg(`❌ Gagal menyimpan "${file.name}": ${err.message}. Coba pilih file lewat menu Pengelola File (File Manager).`, true);
+      }
+    }
+
+    if (addedCount > 0) {
+      renderPlaylist();
+      if (currentIndex === -1) loadTrack(0, false);
+      showMsg(`✅ ${addedCount} file berhasil disimpan offline!`);
+    }
+    fileInput.value = '';
+  });
+
+  function renderPlaylist() {
+    trackCount.textContent = tracks.length;
+    playlistContainer.innerHTML = tracks.map((t, idx) => `
+      <div class="playlist-item ${idx === currentIndex ? 'playing' : ''}">
+        <div class="item-main" data-idx="${idx}">
+          <div class="item-name">${t.type.startsWith('video/') ? '🎬' : '🎵'} ${t.name}</div>
+          <div class="item-sub">${t.cues?.length ? `📝 ${t.cues.length} baris teks tersimpan` : 'Tanpa teks'}</div>
+        </div>
+        <button class="del-btn" data-id="${t.id}" title="Hapus">🗑️</button>
+      </div>
+    `).join('');
+
+    playlistContainer.querySelectorAll('.item-main').forEach(el => {
+      el.addEventListener('click', () => loadTrack(parseInt(el.dataset.idx, 10), true));
+    });
+
+    playlistContainer.querySelectorAll('.del-btn').forEach(el => {
+      el.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const id = el.dataset.id;
+        await deleteTrackFromDB(id);
+        const delIdx = tracks.findIndex(t => t.id === id);
+        tracks.splice(delIdx, 1);
+        if (delIdx === currentIndex) {
+          videoPlayer.pause(); audioPlayer.pause();
+          currentIndex = -1;
+          trackTitle.textContent = 'Belum ada media dipilih';
+        } else if (delIdx < currentIndex) {
+          currentIndex--;
+        }
+        renderPlaylist();
+      });
+    });
+  }
+
+  toggleEditorBtn.addEventListener('click', () => {
+    editorBox.style.display = editorBox.style.display === 'none' ? 'flex' : 'none';
+  });
+
+  saveSrtBtn.addEventListener('click', async () => {
+    if (currentIndex < 0) return;
+    const newCues = parseTextToCues(srtEditor.value);
+    tracks[currentIndex].cues = newCues;
+    await saveTrackToDB(tracks[currentIndex]);
+    renderSubtitlesUI();
+    renderPlaylist();
+    trackMeta.textContent = `${tracks[currentIndex].type.startsWith('video/') ? '🎬 Video' : '🎵 Audio'} • ✅ Teks Tersimpan`;
+    editorBox.style.display = 'none';
+  });
+
+  exportSrtBtn.addEventListener('click', () => {
+    if (currentIndex < 0 || !parsedCues.length) {
+      alert('Belum ada teks subtitle pada media ini.');
+      return;
+    }
+    const toSrtTime = (sec) => {
+      const h = Math.floor(sec / 3600);
+      const m = Math.floor((sec % 3600) / 60);
+      const s = Math.floor(sec % 60);
+      const ms = Math.floor((sec % 1) * 1000);
+      return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')},${String(ms).padStart(3,'0')}`;
+    };
+    const srtContent = parsedCues.map((c, i) =>
+      `${i + 1}\n${toSrtTime(c.start)} --> ${toSrtTime(c.end)}\n${c.text}\n`
+    ).join('\n');
+
+    const blob = new Blob([srtContent], { type: 'text/plain;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${tracks[currentIndex].name}.srt`;
+    a.click();
+  });
+
+  async function extractAudio16kHz(mediaBlob) {
+    const arrayBuffer = await mediaBlob.arrayBuffer();
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
+    const decoded = await audioCtx.decodeAudioData(arrayBuffer);
+    const channelData = decoded.getChannelData(0);
+    await audioCtx.close();
+    return channelData;
+  }
+
+  generateSubBtn.addEventListener('click', async () => {
+    if (currentIndex < 0) {
+      alert('Pilih lagu atau video terlebih dahulu.');
+      return;
+    }
+    const track = tracks[currentIndex];
+    const mediaBlob = getBlobFromTrack(track);
+    generateSubBtn.disabled = true;
+    aiStatus.style.display = 'block';
+
+    try {
+      if (!transcriberPipeline) {
+        aiStatus.textContent = '⏳ Memuat mesin AI Whisper (unduhan pertama ±45MB akan disimpan offline)...';
+        const { pipeline, env } = await import('https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2');
+        env.allowLocalModels = false;
+        transcriberPipeline = await pipeline('automatic-speech-recognition', 'Xenova/whisper-tiny', {
+          progress_callback: (p) => {
+            if (p.status === 'progress' && p.total) {
+              const pct = Math.round((p.loaded / p.total) * 100);
+              aiStatus.textContent = `📥 Mengunduh model AI offline: ${pct}% (hanya sekali saja)...`;
+            }
+          }
+        });
+      }
+
+      aiStatus.textContent = '🎧 Mengekstrak gelombang suara dari media...';
+      const audioData = await extractAudio16kHz(mediaBlob);
+
+      aiStatus.textContent = '🧠 AI sedang mendengarkan & menulis teks otomatis...';
+      const lang = langSelect.value;
+      const options = {
+        chunk_length_s: 30,
+        stride_length_s: 5,
+        return_timestamps: true
+      };
+      if (lang !== 'auto') {
+        options.language = lang;
+        options.task = 'transcribe';
+      }
+
+      const output = await transcriberPipeline(audioData, options);
+      const chunks = output.chunks || [];
+
+      const generatedCues = chunks.map((ch, idx) => {
+        const start = ch.timestamp[0] ?? idx * 4;
+        const end = ch.timestamp[1] ?? start + 4;
+        return { start, end, text: ch.text.trim() };
+      }).filter(c => c.text.length > 0);
+
+      if (!generatedCues.length && output.text) {
+        generatedCues.push({ start: 0, end: 10, text: output.text.trim() });
+      }
+
+      track.cues = generatedCues;
+      await saveTrackToDB(track);
+
+      renderSubtitlesUI();
+      renderPlaylist();
+      trackMeta.textContent = `${track.type.startsWith('video/') ? '🎬 Video' : '🎵 Audio'} • ✅ Teks Tersimpan`;
+      aiStatus.textContent = '✅ Selesai! Teks otomatis tersimpan permanen secara offline.';
+      setTimeout(() => { aiStatus.style.display = 'none'; }, 4000);
+    } catch (err) {
+      console.error(err);
+      aiStatus.textContent = `❌ Gagal memproses AI: ${err.message}.`;
+    } finally {
+      generateSubBtn.disabled = false;
+    }
+  });
+
+  (async () => {
+    await openDB();
+    tracks = await getAllTracksFromDB();
+    renderPlaylist();
+    if (tracks.length > 0) loadTrack(0, false);
+  })();
+</script>
+</body>
+</html>
