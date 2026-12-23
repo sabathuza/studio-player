@@ -1,4 +1,4 @@
-const CACHE_NAME = 'studio-player-offline-v12';
+const CACHE_NAME = 'studio-player-offline-v13';
 const ASSETS = ['./', './index.html', './manifest.json'];
 
 self.addEventListener('install', (e) => {
